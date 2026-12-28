@@ -1,6 +1,6 @@
 /*
  * Українське кіно для Lampa 3.5.7+
- * Стабільна ініціалізація за стандартним шаблоном Lampa.
+ * Пункт бокового меню додається за офіційним прикладом Lampa через DOM.
  */
 (function () {
     'use strict';
@@ -50,19 +50,37 @@
     }
 
     function openPlugin() {
-        Lampa.Activity.push({
-            url: '',
-            title: 'Українське кіно',
-            component: PLUGIN,
-            page: 1
-        });
+        Lampa.Activity.push({ url: '', title: 'Українське кіно', component: PLUGIN, page: 1 });
+    }
+
+    function addMenuItem(attempt) {
+        attempt = attempt || 0;
+
+        // Не створюємо дубль, якщо пункт уже є.
+        if ($('.ukcinema-menu-item').length) return;
+
+        // Документація Lampa: головне меню — перший .menu__list.
+        var menu = $('.menu .menu__list').eq(0);
+        if (menu.length) {
+            var icon = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 22 8v8l-10 6L2 16V8zm0 2.3L5 8.5l7 4.2 7-4.2zM4 10.2v4.7l7 4.2v-4.7zm16 0-7 4.2v4.7l7-4.2z"/></svg>';
+            var button = $('<li class="menu__item selector ukcinema-menu-item"><div class="menu__ico">' + icon + '</div><div class="menu__text">Українське кіно</div></li>');
+            button.on('hover:enter', openPlugin);
+            menu.append(button);
+            log('Пункт «Українське кіно» вставлено в головне меню');
+            if (Lampa.Noty && Lampa.Noty.show) Lampa.Noty.show('🇺🇦 Українське кіно додано в меню');
+            return;
+        }
+
+        if (attempt < 40) {
+            setTimeout(function () { addMenuItem(attempt + 1); }, 500);
+        } else {
+            log('Не знайдено .menu .menu__list навіть після очікування');
+            if (Lampa.Noty && Lampa.Noty.show) Lampa.Noty.show('Українське кіно: не вдалося знайти головне меню');
+        }
     }
 
     function init() {
-        if (!window.Lampa) {
-            log('Помилка: об’єкт Lampa ще не доступний');
-            return;
-        }
+        if (!window.Lampa) return;
 
         try {
             Lampa.Component.add(PLUGIN, CinemaScreen);
@@ -71,57 +89,35 @@
             log('Помилка реєстрації компонента', error);
         }
 
-        var icon = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 22 8v8l-10 6L2 16V8zm0 2.3L5 8.5l7 4.2 7-4.2zM4 10.2v4.7l7 4.2v-4.7zm16 0-7 4.2v4.7l7-4.2z"/></svg>';
+        addMenuItem(0);
+    }
 
-        try {
-            if (Lampa.Menu && typeof Lampa.Menu.addButton === 'function') {
-                Lampa.Menu.addButton(icon, 'Українське кіно', openPlugin);
-                log('Кнопку додано через Lampa.Menu.addButton');
-                if (Lampa.Noty && Lampa.Noty.show) Lampa.Noty.show('🇺🇦 Українське кіно додано в меню');
-                return;
-            }
-
-            var menu = window.jQuery ? $('.menu .menu__list').eq(0) : null;
-            if (menu && menu.length) {
-                var button = $('<li class="menu__item selector ukcinema-menu-item"><div class="menu__ico">' + icon + '</div><div class="menu__text">Українське кіно</div></li>');
-                button.on('hover:enter', openPlugin);
-                menu.append(button);
-                log('Кнопку додано через DOM меню');
-                if (Lampa.Noty && Lampa.Noty.show) Lampa.Noty.show('🇺🇦 Українське кіно додано в меню');
-            } else {
-                log('Не знайдено API меню або DOM-контейнер меню');
-                if (Lampa.Noty && Lampa.Noty.show) Lampa.Noty.show('Українське кіно: не знайдено меню Lampa');
-            }
-        } catch (error) {
-            log('Помилка додавання кнопки', error);
-            if (Lampa.Noty && Lampa.Noty.show) Lampa.Noty.show('Помилка плагіна Українське кіно');
+    function waitForApp() {
+        if (window.Lampa && window.appready) {
+            init();
+        } else if (window.Lampa && Lampa.Listener && typeof Lampa.Listener.follow === 'function') {
+            Lampa.Listener.follow('app', function (event) {
+                if (event.type === 'ready') init();
+            });
+        } else {
+            var count = 0;
+            var timer = setInterval(function () {
+                count++;
+                if (window.Lampa && window.appready) {
+                    clearInterval(timer);
+                    init();
+                } else if (window.Lampa && Lampa.Listener && typeof Lampa.Listener.follow === 'function') {
+                    clearInterval(timer);
+                    Lampa.Listener.follow('app', function (event) {
+                        if (event.type === 'ready') init();
+                    });
+                } else if (count >= 80) {
+                    clearInterval(timer);
+                    log('Тайм-аут очікування Lampa');
+                }
+            }, 250);
         }
     }
 
-    // Важливо: перевіряємо саме window.Lampa, щоб не впасти,
-    // якщо скрипт завантажився раніше за основний застосунок.
-    if (window.Lampa && window.appready) {
-        init();
-    } else if (window.Lampa && Lampa.Listener && typeof Lampa.Listener.follow === 'function') {
-        Lampa.Listener.follow('app', function (event) {
-            if (event.type === 'ready') init();
-        });
-    } else {
-        var count = 0;
-        var timer = setInterval(function () {
-            count++;
-            if (window.Lampa && window.appready) {
-                clearInterval(timer);
-                init();
-            } else if (window.Lampa && Lampa.Listener && typeof Lampa.Listener.follow === 'function') {
-                clearInterval(timer);
-                Lampa.Listener.follow('app', function (event) {
-                    if (event.type === 'ready') init();
-                });
-            } else if (count >= 80) {
-                clearInterval(timer);
-                log('Тайм-аут: Lampa не стала доступною для плагіна');
-            }
-        }, 250);
-    }
+    waitForApp();
 })();
